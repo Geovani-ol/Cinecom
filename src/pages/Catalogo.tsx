@@ -1,8 +1,10 @@
-import type { Contenido } from '../data/peliculas'
+import { useEffect, useState } from 'react'
+import type { Contenido } from '../types'
 import type { FiltroTipo, Orden } from '../types'
 import { Tarjeta } from '../components/Tarjeta'
 import { Icono } from '../components/Icono'
-import { generosDelCatalogo, normalizar, unirClases } from '../utils'
+import { unirClases } from '../utils'
+import { api } from '../api'
 
 type Props = {
   catalogo: Contenido[]
@@ -35,31 +37,39 @@ export function Catalogo({
   onAbrir,
   onFavorito,
 }: Props) {
-  const generos = generosDelCatalogo(catalogo)
   const peliculas = catalogo.filter((item) => item.tipo === 'pelicula').length
   const series = catalogo.filter((item) => item.tipo === 'serie').length
 
-  const filtrados = catalogo.filter((item) => {
-    const coincideTexto = normalizar(item.titulo).includes(normalizar(busqueda))
-      || normalizar(item.tituloOriginal).includes(normalizar(busqueda))
-    const coincideTipo = filtroTipo === 'todos' || item.tipo === filtroTipo
-    const coincideGenero = filtroGenero === 'Todos' || item.generos.includes(filtroGenero)
-    return coincideTexto && coincideTipo && coincideGenero
-  })
+  // Los géneros (con su conteo) y los resultados se consultan en el backend:
+  // GET /api/generos y GET /api/contenidos?q=&tipo=&genero=&orden=
+  const [generos, setGeneros] = useState<Array<{ nombre: string; cantidad: number }>>([])
+  const [ordenados, setOrdenados] = useState<Contenido[]>([])
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState('')
 
-  const posicion = new Map(catalogo.map((item, indice) => [item.id, indice]))
+  useEffect(() => {
+    api.generos().then(setGeneros).catch(() => setGeneros([]))
+  }, [])
 
-  const ordenados = [...filtrados].sort((a, b) => {
-    if (orden === 'puntuacion') return b.puntuacion - a.puntuacion
-    if (orden === 'recientes') return b.anio - a.anio
-    if (orden === 'az') return a.titulo.localeCompare(b.titulo, 'es')
-    if (a.destacado && !b.destacado) return -1
-    if (!a.destacado && b.destacado) return 1
-    if (a.destacado && b.destacado) {
-      return (posicion.get(a.id) ?? 0) - (posicion.get(b.id) ?? 0)
+  useEffect(() => {
+    let vigente = true
+    // Pequeña espera para no lanzar una petición por cada tecla.
+    const temporizador = window.setTimeout(() => {
+      setCargando(true)
+      api.contenidos({ q: busqueda.trim(), tipo: filtroTipo, genero: filtroGenero, orden })
+        .then((datos) => {
+          if (!vigente) return
+          setOrdenados(datos)
+          setError('')
+        })
+        .catch((causa: Error) => vigente && setError(causa.message))
+        .finally(() => vigente && setCargando(false))
+    }, 200)
+    return () => {
+      vigente = false
+      window.clearTimeout(temporizador)
     }
-    return b.puntuacion - a.puntuacion
-  })
+  }, [busqueda, filtroTipo, filtroGenero, orden])
 
   const hayFiltros = Boolean(busqueda) || filtroTipo !== 'todos' || filtroGenero !== 'Todos'
 
@@ -177,8 +187,14 @@ export function Catalogo({
         )}
       </div>
 
-      {ordenados.length > 0 ? (
-        <div className="grid-peliculas">
+      {error ? (
+        <div className="vacio">
+          <span className="vacio__icono"><Icono nombre="info" size={30} /></span>
+          <h2>No se pudo cargar el catálogo</h2>
+          <p>{error}</p>
+        </div>
+      ) : ordenados.length > 0 ? (
+        <div className={unirClases('grid-peliculas', cargando && 'grid-peliculas--cargando')}>
           {ordenados.map((item) => (
             <Tarjeta
               key={item.id}
@@ -189,6 +205,8 @@ export function Catalogo({
             />
           ))}
         </div>
+      ) : cargando ? (
+        <div className="vacio"><span className="spinner" /><p>Buscando en el catálogo…</p></div>
       ) : (
         <div className="vacio">
           <span className="vacio__icono"><Icono nombre="buscar" size={30} /></span>

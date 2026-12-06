@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Contenido } from '../data/peliculas'
+import type { Contenido } from '../types'
 import { Icono } from './Icono'
 import { idiomaTipo } from '../utils'
 

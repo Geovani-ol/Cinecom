@@ -5003,3 +5003,244 @@ main {
   color: #8f7d51;
   font-weight: 700;
 }
+
+/* =====================================================================
+   Unidad 4 · Cuenta de usuario, inicio de sesión e historial de compras
+   ===================================================================== */
+.avatar--invitado {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--texto-suave);
+}
+
+.avatar--activo {
+  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.45);
+}
+
+.grid-peliculas--cargando {
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+.pago__aviso--sesion {
+  flex-wrap: wrap;
+  border-color: rgba(245, 165, 36, 0.3);
+}
+
+.pago__aviso--sesion .boton-texto {
+  color: var(--terciario);
+  font-weight: 700;
+}
+
+.pago__error {
+  margin-top: 12px;
+  font-size: 12px;
+  text-align: center;
+}
+
+.acceso {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+  align-items: center;
+  gap: 48px;
+  min-height: 60vh;
+}
+
+.acceso__intro .cabecera-pagina__texto {
+  max-width: 520px;
+}
+
+.acceso__tarjeta {
+  padding: 28px;
+  border: 1px solid var(--borde);
+  border-radius: 18px;
+  background: rgba(13, 16, 32, 0.9);
+  box-shadow: var(--sombra);
+}
+
+.acceso__tabs {
+  display: flex;
+  gap: 22px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--borde);
+}
+
+.acceso__tarjeta .tab {
+  font-size: 13px;
+}
+
+.acceso__tarjeta form {
+  display: grid;
+  gap: 4px;
+}
+
+.acceso__tarjeta .campo__error {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.acceso__tarjeta .boton--bloque {
+  margin-top: 8px;
+}
+
+.campo__ayuda {
+  display: block;
+  margin-top: 5px;
+  color: var(--texto-tenue);
+  font-size: 11px;
+}
+
+.cuenta-plan {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  margin: 8px 0 18px;
+  padding: 22px 24px;
+  border: 1px solid var(--borde);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(245, 165, 36, 0.1), transparent 45%),
+    rgba(13, 16, 32, 0.9);
+}
+
+.cuenta-plan__icono {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(245, 165, 36, 0.25);
+  border-radius: 14px;
+  background: rgba(245, 165, 36, 0.1);
+  color: #f8c567;
+}
+
+.cuenta-plan__texto h2 {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.cuenta-plan__texto p {
+  margin-top: 4px;
+  color: var(--texto-suave);
+  font-size: 13px;
+}
+
+.cuenta-plan__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.historial {
+  overflow-x: auto;
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+  background: rgba(13, 16, 32, 0.75);
+}
+
+.historial table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.historial th {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--borde);
+  color: var(--texto-tenue);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.historial td {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--borde);
+  color: var(--texto-suave);
+  vertical-align: middle;
+}
+
+.historial tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.historial__monto {
+  text-align: right !important;
+  color: var(--texto) !important;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.historial__concepto {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.historial__concepto img,
+.historial__icono {
+  flex: none;
+  width: 36px;
+  height: 52px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.historial__icono {
+  display: grid;
+  place-items: center;
+  background: rgba(245, 165, 36, 0.12);
+  color: #f8c567;
+}
+
+.historial__concepto strong {
+  display: block;
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.historial__concepto small {
+  color: var(--texto-tenue);
+  font-size: 11.5px;
+}
+
+.historial__tipo {
+  display: inline-block;
+  padding: 4px 10px;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.historial__tipo--vip {
+  border-color: rgba(245, 165, 36, 0.35);
+  color: #f8c567;
+}
+
+@media (max-width: 900px) {
+  .acceso {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    min-height: 0;
+  }
+
+  .cuenta-plan {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .cuenta-plan__acciones {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 520px) {
+  .acceso__tarjeta {
+    padding: 20px;
+  }
+}

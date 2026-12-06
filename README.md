@@ -10,42 +10,61 @@ Catálogo interactivo de películas y series desarrollado con **React + TypeScri
 - **TypeScript** para tipar el catálogo y las props de los componentes.
 - **Vite 8** como entorno de desarrollo y empaquetado.
 - **CSS puro** con variables de diseño; no se usa una librería de componentes.
-- **LocalStorage** para conservar favoritos y suscripción entre visitas.
+- **Node.js + Express 5** como backend con una API REST (`server/`).
+- **PostgreSQL** como base de datos (`database/schema.sql` y `database/seed.sql`).
+- **bcrypt** para el hash de contraseñas y **JWT** para la sesión.
 
-> No hay backend, base de datos ni consumo de una API en tiempo de ejecución. Todo el catálogo vive en un arreglo local y las imágenes/tráilers están descargados dentro de `public/`.
+> **Unidad 4:** el catálogo, los usuarios, los favoritos, las compras y las membresías ya no viven en arreglos locales ni en LocalStorage: el frontend los consulta con `fetch()` a la API de Express, que los lee y guarda en PostgreSQL. Las imágenes y tráilers siguen en `public/`.
 
 ## Requisitos
 
-- Node.js 20 o superior (el proyecto se probó con Node 24).
+- Node.js 22 o superior (probado con Node 26).
 - pnpm (recomendado) o npm.
+- PostgreSQL 14 o superior en ejecución.
 
 ## Instalación y ejecución
 
 ```bash
-# 1. Instalar dependencias
+# 1. Dependencias del frontend y del backend
 pnpm install
+pnpm --dir server install
 
-# 2. Levantar el servidor de desarrollo
+# 2. Configurar la conexión (editar usuario/contraseña de PostgreSQL)
+cp server/.env.example server/.env
+
+# 3. Crear la base de datos "cinecom", sus tablas y los datos iniciales
+pnpm db:setup
+#    (alternativa con psql)
+#    psql -U postgres -f database/schema.sql
+#    psql -U postgres -d cinecom -f database/seed.sql
+
+# 4. Terminal 1: API (http://localhost:3000)
+pnpm api
+
+# 5. Terminal 2: frontend (http://localhost:5173)
 pnpm dev
-
-# 3. Abrir la URL que muestra la terminal (por defecto http://localhost:5173)
 ```
 
-Otros comandos:
+Vite reenvía todas las peticiones `/api/*` al servidor Express (ver `vite.config.ts`).
 
-```bash
-pnpm build      # compila TypeScript y genera la versión de producción en dist/
-pnpm preview    # sirve la versión compilada
-pnpm lint       # revisa el código con ESLint
-```
+### Rutas principales de la API
 
-Con npm:
+| Método | Ruta | Sesión | Descripción |
+| ------ | ---- | :----: | ----------- |
+| POST | `/api/auth/registro` | — | Crea una cuenta (contraseña con hash bcrypt) |
+| POST | `/api/auth/login` | — | Inicia sesión y devuelve un token JWT |
+| GET | `/api/auth/perfil` | ✔ | Usuario, membresía vigente, títulos comprados y favoritos |
+| GET | `/api/contenidos?q=&tipo=&genero=&orden=` | — | Consulta, búsqueda y filtros del catálogo |
+| GET | `/api/contenidos/:id` | — | Ficha completa con reparto y similares |
+| GET | `/api/contenidos/:id/temporadas` | — | Temporadas y episodios de una serie |
+| GET | `/api/generos` | — | Géneros con su número de títulos |
+| GET | `/api/planes` | — | Planes de membresía (mensual y anual) |
+| GET / POST / DELETE | `/api/favoritos[/:contenidoId]` | ✔ | Favoritos del usuario |
+| POST | `/api/compras` | ✔ | Compra simulada individual o de membresía |
+| GET | `/api/compras` | ✔ | Historial de compras del usuario |
+| GET / DELETE | `/api/suscripcion` | ✔ | Consulta o cancela la membresía |
 
-```bash
-npm install
-npm run dev
-npm run build
-```
+Los materiales de entrega (diagrama, script SQL e instrucciones) están en `entrega/`.
 
 ## Funcionalidades
 
@@ -59,7 +78,9 @@ npm run build
 - **Tráilers locales**: cada título reproduce su tráiler descargado en formato MP4 dentro de un reproductor modal.
 - **Suscripción VIP simulada**: tres planes, formulario de pago con validación y activación inmediata. Los planes habilitan el reproductor de “película completa” simulado.
 - **Reproductor de demostración**: barra de progreso, pausa, ±10 segundos, silencio y pantalla completa. La reproducción es una simulación y está identificada como tal.
-- **Persistencia**: favoritos y suscripción se guardan en `localStorage` con las claves `cinecom:favoritos` y `cinecom:suscripcion`.
+- **Cuentas de usuario**: registro, inicio de sesión y sección “Mi cuenta” con el historial de compras.
+- **Compras simuladas**: compra individual de un título (acceso permanente) o membresía mensual/anual; se guardan en PostgreSQL.
+- **Persistencia**: favoritos, compras y membresías se guardan en la base de datos de cada usuario; en el navegador solo se conserva el token de sesión (`cinecom:token`).
 - **Diseño responsive** para escritorio, tablet y móvil, con menú móvil y buscador adaptado.
 - **Accesibilidad básica**: navegación por teclado, cierre con `Escape`, etiquetas ARIA, foco visible y respeto a `prefers-reduced-motion`.
 
@@ -106,15 +127,24 @@ Cinecom/
 │   │   ├── Inicio.tsx        # Hero, top 10, géneros y recomendaciones
 │   │   ├── Catalogo.tsx      # Búsqueda, filtros, orden y cuadrícula
 │   │   ├── Favoritos.tsx     # Colección personal y estado vacío
-│   │   └── Suscripcion.tsx   # Planes, pago simulado y preguntas frecuentes
-│   ├── data/
-│   │   ├── peliculas.ts      # Arreglo CATALOGO y tipos Contenido/Reparto
-│   │   └── episodios.ts      # Temporadas y 175 episodios de las 6 series
+│   │   ├── Suscripcion.tsx   # Planes, compra individual, pago simulado y FAQ
+│   │   └── Cuenta.tsx        # Login, registro e historial de compras
+│   ├── api.ts                # Cliente fetch() hacia la API
 │   ├── App.tsx               # Estado principal y navegación entre vistas
 │   ├── types.ts              # Tipos de vista, filtros, planes y suscripción
 │   ├── utils.ts              # Búsqueda, fechas, duración y formateadores
 │   ├── App.css               # Estilos de todos los componentes
 │   └── index.css             # Fuentes, variables y estilos base
+├── server/                   # Backend Node.js + Express
+│   ├── src/index.js          # Servidor, rutas y manejo de errores
+│   ├── src/db.js             # Pool de conexiones a PostgreSQL (pg)
+│   ├── src/routes/           # auth, contenidos, catalogo, favoritos, compras
+│   ├── src/middleware/auth.js# Verificación del token JWT
+│   └── scripts/setup-db.js   # Crea la BD y carga los datos
+├── database/
+│   ├── schema.sql            # Creación de la base de datos y tablas
+│   └── seed.sql              # Catálogo, reparto, temporadas y planes
+├── entrega/                  # Diagrama, script SQL e instrucciones (Teams)
 ├── docs/                     # Capturas para este README
 ├── T3Proyecto.pdf            # Enunciado del proyecto
 └── README.md
@@ -124,26 +154,24 @@ Cinecom/
 
 `App.tsx` concentra el estado principal: vista actual, búsqueda, filtros, favoritos, suscripción y modales abiertos. Ese estado se pasa a las páginas y componentes mediante **props** y funciones de retorno (`onAbrir`, `onFavorito`, `onTrailer`, `onVerContenido`). Así se evita introducir una librería de estado externa y se mantiene un nivel intermedio de complejidad.
 
-- **Catálogo** se define en `src/data/peliculas.ts` con el tipo `Contenido`.
+- **Catálogo** se obtiene de `GET /api/contenidos` (tabla `contenidos`); el tipo `Contenido` está en `src/types.ts`.
 - **Tarjeta** recibe un objeto `Contenido` y avisa cuando se abre o cuando cambia su corazón.
-- **ModalDetalle** recibe el título seleccionado, sus similares y el estado de favorito/suscripción.
+- **ModalDetalle** recibe el título seleccionado y pide su reparto y similares a `GET /api/contenidos/:id`.
 - **ModalTemporadas** recibe una serie y muestra sus temporadas y episodios; al elegir uno llama a `onReproducir(episodio, temporada)`.
-- **Suscripcion** maneja localmente el plan elegido, los campos del pago y los errores de validación. Al confirmar, llama a `onSuscribir(plan)` y `App` guarda la membresía.
+- **Suscripcion** maneja el plan elegido y el formulario de pago. Al confirmar llama a `onComprar(opcion, tarjeta)`, que hace `POST /api/compras`.
 - **Reproductor** recibe el título, la suscripción y, si es una serie, el episodio elegido; calcula la duración del episodio y simula el avance con `setInterval`.
 
 La navegación entre Inicio, Catálogo, Favoritos y VIP se hace con un estado `vista` en `App`, sin React Router. Es una decisión intencional para mantener el proyecto en un nivel intermedio y concentrar el aprendizaje en componentes, props, estado y eventos.
 
 ## Cómo probar el flujo completo
 
-1. Entra a **Explorar** y escribe `dune` en el buscador.
-2. Abre una tarjeta y revisa sus pestañas **Sinopsis**, **Reparto** y **Títulos similares**.
-3. Pulsa **Ver tráiler** para reproducir el MP4 local.
-4. Marca títulos con el corazón y revisa **Mis favoritos**.
-5. Abre una serie: verás **Temporadas y episodios** en modo vista previa; los episodios tienen candado y no se reproducen.
-6. Pulsa **Activar VIP** desde el selector (o **Ver con VIP** desde una película): te llevará a la página de planes.
-7. Elige un plan, usa la tarjeta de prueba `4242 4242 4242 4242`, vencimiento `12/30` y CVV `123`.
-8. Al confirmar, el plan queda activo; vuelve a la serie y elige una temporada y un episodio para reproducirlo.
-9. Recarga la página: los favoritos y la suscripción deben mantenerse.
+1. Pulsa el icono de usuario (arriba a la derecha) y **regístrate**.
+2. Entra a **Explorar**, escribe `dragon` en el buscador y prueba los filtros por tipo y **género**.
+3. Abre una tarjeta y revisa **Sinopsis**, **Reparto** y **Títulos similares**; marca favoritos con el corazón.
+4. Pulsa **Desbloquear** en una película: puedes **comprarla sola** o elegir un plan **mensual/anual**.
+5. Usa la tarjeta de prueba `4242 4242 4242 4242`, vencimiento `12/30` y CVV `123`.
+6. Abre **Mi cuenta** para ver el **historial de compras**.
+7. Recarga la página o inicia sesión en otro navegador: favoritos, compras y membresía se recuperan de PostgreSQL.
 
 ## Recursos y aviso académico
 

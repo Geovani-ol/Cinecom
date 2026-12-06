@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import type { Contenido } from '../data/peliculas'
+import type { Contenido } from '../types'
 import { Tarjeta } from './Tarjeta'
 import { Icono } from './Icono'
 

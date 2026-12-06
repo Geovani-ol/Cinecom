@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "api": "pnpm --dir server dev",
+    "db:setup": "pnpm --dir server db:setup",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview"

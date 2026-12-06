@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Contenido } from '../data/peliculas'
+import type { Contenido } from '../types'
 import type { EpisodioEnReproduccion, Suscripcion } from '../types'
 import { Icono } from './Icono'
 import { duracionEnSegundos, formatearTiempo, idiomaTipo } from '../utils'
@@ -84,7 +84,7 @@ export function Reproductor({ contenido, suscripcion, episodio, onCerrar }: Prop
           </div>
         </div>
         <div className="reproductor__top-derecha">
-          <span className="reproductor__badge"><Icono nombre="corona" size={13} /> {suscripcion?.plan ?? 'VIP'}</span>
+          <span className="reproductor__badge"><Icono nombre="corona" size={13} /> {suscripcion?.plan ?? 'Compra individual'}</span>
           <span className="reproductor__calidad">{contenido.calidad[0]}</span>
         </div>
       </div>

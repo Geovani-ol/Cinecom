@@ -1,4 +1,4 @@
-import type { Contenido } from './data/peliculas'
+import type { Contenido } from './types'
 
 // Quita acentos y mayúsculas para que la búsqueda sea más tolerante.
 export function normalizar(texto: string) {

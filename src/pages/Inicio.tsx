@@ -1,4 +1,4 @@
-import type { Contenido } from '../data/peliculas'
+import type { Contenido } from '../types'
 import type { FiltroTipo, Suscripcion } from '../types'
 import { FilaContenido } from '../components/FilaContenido'
 import { Icono } from '../components/Icono'
@@ -8,6 +8,7 @@ type Props = {
   catalogo: Contenido[]
   favoritos: number[]
   suscripcion: Suscripcion | null
+  puedeVer: (contenido: Contenido) => boolean
   onAbrir: (contenido: Contenido) => void
   onFavorito: (contenido: Contenido) => void
   onTrailer: (contenido: Contenido) => void
@@ -28,6 +29,7 @@ export function Inicio({
   catalogo,
   favoritos,
   suscripcion,
+  puedeVer,
   onAbrir,
   onFavorito,
   onTrailer,
@@ -90,8 +92,8 @@ export function Inicio({
               <Icono nombre="play" size={18} relleno /> Ver tráiler
             </button>
             <button type="button" className="boton boton--cristal" onClick={() => onVerContenido(hero)}>
-              {suscripcion ? <Icono nombre="play" size={17} relleno /> : <Icono nombre="candado" size={17} />}
-              {hero.tipo === 'serie' ? 'Ver serie' : (suscripcion ? 'Ver película' : 'Ver con VIP')}
+              {puedeVer(hero) ? <Icono nombre="play" size={17} relleno /> : <Icono nombre="candado" size={17} />}
+              {hero.tipo === 'serie' ? 'Ver serie' : (puedeVer(hero) ? 'Ver película' : 'Ver con VIP')}
             </button>
             <button
               type="button"

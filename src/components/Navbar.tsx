@@ -1,4 +1,4 @@
-import type { FiltroTipo, Suscripcion, Vista } from '../types'
+import type { FiltroTipo, Suscripcion, Usuario, Vista } from '../types'
 import { Logo } from './Logo'
 import { Icono } from './Icono'
 import { unirClases } from '../utils'
@@ -7,6 +7,7 @@ type Props = {
   vista: Vista
   favoritos: number
   suscripcion: Suscripcion | null
+  usuario: Usuario | null
   busqueda: string
   menuAbierto: boolean
   onMenu: (abierto: boolean) => void
@@ -19,6 +20,7 @@ export function Navbar({
   vista,
   favoritos,
   suscripcion,
+  usuario,
   busqueda,
   menuAbierto,
   onMenu,
@@ -127,15 +129,15 @@ export function Navbar({
 
           <button
             type="button"
-            className="avatar"
+            className={unirClases('avatar', !usuario && 'avatar--invitado', vista === 'cuenta' && 'avatar--activo')}
             onClick={() => {
-              onNavegar('favoritos')
+              onNavegar('cuenta')
               onMenu(false)
             }}
-            title="Mi colección"
-            aria-label="Ir a mi colección"
+            title={usuario ? `Mi cuenta (${usuario.nombre})` : 'Iniciar sesión'}
+            aria-label={usuario ? 'Ir a mi cuenta' : 'Iniciar sesión'}
           >
-            G
+            {usuario ? usuario.nombre.trim().charAt(0).toUpperCase() : <Icono nombre="usuario" size={17} />}
           </button>
 
           <button
@@ -173,6 +175,9 @@ export function Navbar({
             </button>
             <button type="button" onClick={() => { onNavegar('suscripcion'); onMenu(false) }}>
               {suscripcion ? 'Mi suscripción VIP' : 'Suscripción VIP'}
+            </button>
+            <button type="button" onClick={() => { onNavegar('cuenta'); onMenu(false) }}>
+              {usuario ? 'Mi cuenta y compras' : 'Iniciar sesión / Registrarme'}
             </button>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Contenido } from '../data/peliculas'
+import type { Contenido } from '../types'
 import type { FiltroTipo } from '../types'
 import { Tarjeta } from '../components/Tarjeta'
 import { FilaContenido } from '../components/FilaContenido'

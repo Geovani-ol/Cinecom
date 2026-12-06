@@ -1,8 +1,19 @@
 import { useEffect, useState } from 'react'
 import './App.css'
-import { CATALOGO, type Contenido } from './data/peliculas'
-import type { EpisodioEnReproduccion, FiltroTipo, Orden, Plan, Suscripcion, Vista } from './types'
-import type { Episodio } from './data/episodios'
+import type {
+  Contenido,
+  DatosTarjeta,
+  Episodio,
+  EpisodioEnReproduccion,
+  EstadoCuenta,
+  FiltroTipo,
+  OpcionCompra,
+  Orden,
+  Suscripcion,
+  Usuario,
+  Vista,
+} from './types'
+import { api, ErrorApi, guardarToken, leerToken } from './api'
 import { Navbar } from './components/Navbar'
 import { Footer } from './components/Footer'
 import { ModalDetalle } from './components/ModalDetalle'
@@ -14,34 +25,22 @@ import { Inicio } from './pages/Inicio'
 import { Catalogo } from './pages/Catalogo'
 import { Favoritos } from './pages/Favoritos'
 import { Suscripcion as PaginaSuscripcion } from './pages/Suscripcion'
-
-function leerFavoritos(): number[] {
-  try {
-    const guardado = JSON.parse(localStorage.getItem('cinecom:favoritos') ?? '[]')
-    return Array.isArray(guardado) ? guardado : []
-  } catch {
-    return []
-  }
-}
-
-function leerSuscripcion(): Suscripcion | null {
-  try {
-    const guardado = JSON.parse(localStorage.getItem('cinecom:suscripcion') ?? 'null')
-    if (guardado && typeof guardado.plan === 'string') return guardado
-    return null
-  } catch {
-    return null
-  }
-}
+import { Cuenta } from './pages/Cuenta'
 
 function App() {
+  // Catálogo obtenido de GET /api/contenidos (antes era un arreglo local).
+  const [catalogo, setCatalogo] = useState<Contenido[]>([])
+  const [errorCatalogo, setErrorCatalogo] = useState('')
+  // Datos de la cuenta: vienen del backend y se guardan en PostgreSQL.
+  const [usuario, setUsuario] = useState<Usuario | null>(null)
+  const [comprados, setComprados] = useState<number[]>([])
   const [vista, setVista] = useState<Vista>('inicio')
   const [busqueda, setBusqueda] = useState('')
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todos')
   const [filtroGenero, setFiltroGenero] = useState('Todos')
   const [orden, setOrden] = useState<Orden>('destacados')
-  const [favoritos, setFavoritos] = useState<number[]>(leerFavoritos)
-  const [suscripcion, setSuscripcion] = useState<Suscripcion | null>(leerSuscripcion)
+  const [favoritos, setFavoritos] = useState<number[]>([])
+  const [suscripcion, setSuscripcion] = useState<Suscripcion | null>(null)
   const [seleccionada, setSeleccionada] = useState<Contenido | null>(null)
   const [trailer, setTrailer] = useState<Contenido | null>(null)
   const [selectorSerie, setSelectorSerie] = useState<Contenido | null>(null)
@@ -53,21 +52,34 @@ function App() {
 
   const hayOverlay = Boolean(seleccionada || trailer || selectorSerie || reproductor)
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('cinecom:favoritos', JSON.stringify(favoritos))
-    } catch {
-      // Si el navegador bloquea LocalStorage, la app sigue funcionando en memoria.
-    }
-  }, [favoritos])
+  const aplicarCuenta = (estado: EstadoCuenta) => {
+    setUsuario(estado.usuario)
+    setSuscripcion(estado.suscripcion)
+    setComprados(estado.comprados)
+    setFavoritos(estado.favoritos)
+  }
 
+  const cerrarSesion = (aviso = 'Cerraste sesión') => {
+    guardarToken(null)
+    setUsuario(null)
+    setSuscripcion(null)
+    setComprados([])
+    setFavoritos([])
+    setMensaje(aviso)
+  }
+
+  // Al abrir la app: cargar el catálogo y, si hay un token guardado, recuperar la sesión.
   useEffect(() => {
-    try {
-      localStorage.setItem('cinecom:suscripcion', JSON.stringify(suscripcion))
-    } catch {
-      // Sin persistencia, el estado se mantiene durante la sesión.
+    api.contenidos()
+      .then(setCatalogo)
+      .catch((causa: Error) => setErrorCatalogo(causa.message))
+
+    if (leerToken()) {
+      api.perfil()
+        .then(aplicarCuenta)
+        .catch(() => guardarToken(null))
     }
-  }, [suscripcion])
+  }, [])
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -142,19 +154,85 @@ function App() {
     setOrden('destacados')
   }
 
-  const alternarFavorito = (contenido: Contenido) => {
+  // Si el token expiró, se cierra la sesión y se pide iniciarla de nuevo.
+  const manejarError = (causa: unknown) => {
+    if (causa instanceof ErrorApi && causa.estado === 401) {
+      cerrarSesion('Tu sesión expiró. Inicia sesión de nuevo.')
+      navegar('cuenta')
+      return causa.message
+    }
+    const texto = causa instanceof Error ? causa.message : 'Ocurrió un error inesperado.'
+    setMensaje(texto)
+    return texto
+  }
+
+  const pedirSesion = (texto: string) => {
+    setSeleccionada(null)
+    setSelectorSerie(null)
+    setMensaje(texto)
+    navegar('cuenta')
+  }
+
+  const alternarFavorito = async (contenido: Contenido) => {
+    if (!usuario) {
+      pedirSesion('Inicia sesión para guardar tus favoritos')
+      return
+    }
     const yaEsFavorito = favoritos.includes(contenido.id)
+    const anterior = favoritos
+    // Actualización optimista: se refleja al instante y se revierte si la API falla.
     setFavoritos((lista) =>
       yaEsFavorito ? lista.filter((id) => id !== contenido.id) : [contenido.id, ...lista],
     )
-    setMensaje(yaEsFavorito
-      ? `“${contenido.titulo}” se quitó de tus favoritos`
-      : `“${contenido.titulo}” se agregó a tus favoritos`)
+    try {
+      if (yaEsFavorito) await api.quitarFavorito(contenido.id)
+      else await api.agregarFavorito(contenido.id)
+      setMensaje(yaEsFavorito
+        ? `“${contenido.titulo}” se quitó de tus favoritos`
+        : `“${contenido.titulo}” se agregó a tus favoritos`)
+    } catch (causa) {
+      setFavoritos(anterior)
+      manejarError(causa)
+    }
   }
 
-  const limpiarFavoritos = () => {
-    setFavoritos([])
-    setMensaje('Tu lista de favoritos quedó vacía')
+  const limpiarFavoritos = async () => {
+    try {
+      await api.vaciarFavoritos()
+      setFavoritos([])
+      setMensaje('Tu lista de favoritos quedó vacía')
+    } catch (causa) {
+      manejarError(causa)
+    }
+  }
+
+  // Un título se puede reproducir con membresía VIP vigente o si se compró por separado.
+  const puedeVer = (contenido: Contenido) => Boolean(suscripcion) || comprados.includes(contenido.id)
+
+  const iniciarSesion = async (email: string, password: string) => {
+    try {
+      const respuesta = await api.login(email, password)
+      guardarToken(respuesta.token)
+      aplicarCuenta(respuesta)
+      setMensaje(`¡Hola de nuevo, ${respuesta.usuario.nombre.split(' ')[0]}!`)
+      navegar(pendiente ? 'suscripcion' : 'inicio')
+      return null
+    } catch (causa) {
+      return causa instanceof Error ? causa.message : 'No se pudo iniciar sesión.'
+    }
+  }
+
+  const registrarse = async (nombre: string, email: string, password: string) => {
+    try {
+      const respuesta = await api.registro(nombre, email, password)
+      guardarToken(respuesta.token)
+      aplicarCuenta(respuesta)
+      setMensaje(`¡Bienvenido a Cinecom, ${respuesta.usuario.nombre.split(' ')[0]}!`)
+      navegar(pendiente ? 'suscripcion' : 'inicio')
+      return null
+    } catch (causa) {
+      return causa instanceof Error ? causa.message : 'No se pudo crear la cuenta.'
+    }
   }
 
   const compartir = (contenido: Contenido) => {
@@ -182,11 +260,11 @@ function App() {
       return
     }
 
-    if (!suscripcion) {
+    if (!puedeVer(contenido)) {
       setSeleccionada(null)
       setPendiente(contenido)
       setVista('suscripcion')
-      setMensaje('Activa tu plan VIP para ver la película completa')
+      setMensaje('Compra la película o activa VIP para verla completa')
       return
     }
 
@@ -202,7 +280,7 @@ function App() {
     setSeleccionada(null)
     setPendiente(contenido)
     setVista('suscripcion')
-    setMensaje('Activa tu plan VIP para reproducir los episodios')
+    setMensaje('Compra la serie o activa VIP para reproducir los episodios')
   }
 
   const reproducirEpisodio = (episodio: Episodio, temporada: number) => {
@@ -211,21 +289,33 @@ function App() {
     setReproductor(selectorSerie)
   }
 
-  const activarPlan = (plan: Plan) => {
-    const nueva: Suscripcion = {
-      plan: plan.nombre,
-      precio: plan.precio,
-      periodo: plan.periodo,
-      fecha: new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }),
+  // Compra simulada: POST /api/compras (individual o membresía).
+  const comprar = async (opcion: OpcionCompra, tarjeta: DatosTarjeta) => {
+    try {
+      if (opcion.tipo === 'individual') {
+        await api.comprarContenido(opcion.contenido.id, tarjeta)
+        setComprados((lista) => [...lista, opcion.contenido.id])
+        setMensaje(`¡Compraste “${opcion.contenido.titulo}”! Ya puedes verlo`)
+      } else {
+        const respuesta = await api.comprarMembresia(opcion.plan.id, tarjeta)
+        setSuscripcion(respuesta.suscripcion)
+        setMensaje('¡Suscripción VIP activada! Ya puedes ver películas y series completas')
+      }
+      return null
+    } catch (causa) {
+      return manejarError(causa)
     }
-    setSuscripcion(nueva)
-    setMensaje('¡Suscripción VIP activada! Ya puedes ver películas y series completas')
   }
 
-  const cancelarSuscripcion = () => {
-    setSuscripcion(null)
-    setPendiente(null)
-    setMensaje('Tu suscripción VIP fue cancelada')
+  const cancelarSuscripcion = async () => {
+    try {
+      await api.cancelarSuscripcion()
+      setSuscripcion(null)
+      setPendiente(null)
+      setMensaje('Tu suscripción VIP fue cancelada')
+    } catch (causa) {
+      manejarError(causa)
+    }
   }
 
   const verPendiente = () => {
@@ -247,13 +337,6 @@ function App() {
     }
   }
 
-  const similares = seleccionada
-    ? CATALOGO
-      .filter((item) => item.id !== seleccionada.id && item.generos.some((genero) => seleccionada.generos.includes(genero)))
-      .sort((a, b) => b.puntuacion - a.puntuacion)
-      .slice(0, 4)
-    : []
-
   return (
     <div className="app">
       <a className="saltar" href="#contenido">Saltar al contenido</a>
@@ -262,6 +345,7 @@ function App() {
         vista={vista}
         favoritos={favoritos.length}
         suscripcion={suscripcion}
+        usuario={usuario}
         busqueda={busqueda}
         menuAbierto={menuAbierto}
         onMenu={setMenuAbierto}
@@ -271,11 +355,28 @@ function App() {
       />
 
       <main id="contenido">
-        {vista === 'inicio' && (
+        {catalogo.length === 0 && vista !== 'cuenta' && (
+          <div className="pagina">
+            <div className="vacio">
+              {errorCatalogo ? (
+                <>
+                  <span className="vacio__icono"><span aria-hidden="true">!</span></span>
+                  <h2>No se pudo cargar el catálogo</h2>
+                  <p>{errorCatalogo}</p>
+                </>
+              ) : (
+                <><span className="spinner" /><p>Cargando catálogo…</p></>
+              )}
+            </div>
+          </div>
+        )}
+
+        {catalogo.length > 0 && vista === 'inicio' && (
           <Inicio
-            catalogo={CATALOGO}
+            catalogo={catalogo}
             favoritos={favoritos}
             suscripcion={suscripcion}
+            puedeVer={puedeVer}
             onAbrir={setSeleccionada}
             onFavorito={alternarFavorito}
             onTrailer={setTrailer}
@@ -286,9 +387,9 @@ function App() {
           />
         )}
 
-        {vista === 'catalogo' && (
+        {catalogo.length > 0 && vista === 'catalogo' && (
           <Catalogo
-            catalogo={CATALOGO}
+            catalogo={catalogo}
             favoritos={favoritos}
             busqueda={busqueda}
             filtroTipo={filtroTipo}
@@ -304,9 +405,9 @@ function App() {
           />
         )}
 
-        {vista === 'favoritos' && (
+        {catalogo.length > 0 && vista === 'favoritos' && (
           <Favoritos
-            catalogo={CATALOGO}
+            catalogo={catalogo}
             favoritos={favoritos}
             onAbrir={setSeleccionada}
             onFavorito={alternarFavorito}
@@ -315,13 +416,33 @@ function App() {
           />
         )}
 
-        {vista === 'suscripcion' && (
+        {catalogo.length > 0 && vista === 'suscripcion' && (
           <PaginaSuscripcion
+            key={pendiente?.id ?? 'planes'}
+            usuario={usuario}
             suscripcion={suscripcion}
             contenidoPendiente={pendiente}
-            onSuscribir={activarPlan}
+            pendienteComprado={Boolean(pendiente && comprados.includes(pendiente.id))}
+            onComprar={comprar}
             onCancelar={cancelarSuscripcion}
             onVerPendiente={verPendiente}
+            onAbrirCatalogo={() => abrirCatalogo('todos')}
+            onIniciarSesion={() => pedirSesion('Inicia sesión o crea una cuenta para comprar')}
+          />
+        )}
+
+        {vista === 'cuenta' && (
+          <Cuenta
+            usuario={usuario}
+            suscripcion={suscripcion}
+            onLogin={iniciarSesion}
+            onRegistro={registrarse}
+            onCerrarSesion={() => {
+              cerrarSesion()
+              navegar('inicio')
+            }}
+            onCancelarSuscripcion={cancelarSuscripcion}
+            onVip={() => navegar('suscripcion')}
             onAbrirCatalogo={() => abrirCatalogo('todos')}
           />
         )}
@@ -335,10 +456,11 @@ function App() {
 
       {seleccionada && (
         <ModalDetalle
+          key={`detalle-${seleccionada.id}`}
           contenido={seleccionada}
-          similares={similares}
           favorito={favoritos.includes(seleccionada.id)}
-          suscrito={Boolean(suscripcion)}
+          suscrito={puedeVer(seleccionada)}
+          comprado={comprados.includes(seleccionada.id)}
           onCerrar={() => setSeleccionada(null)}
           onFavorito={alternarFavorito}
           onTrailer={setTrailer}
@@ -352,7 +474,7 @@ function App() {
         <ModalTemporadas
           key={selectorSerie.id}
           contenido={selectorSerie}
-          suscrito={Boolean(suscripcion)}
+          suscrito={puedeVer(selectorSerie)}
           onCerrar={() => setSelectorSerie(null)}
           onReproducir={reproducirEpisodio}
           onSolicitarVip={solicitarVipSerie}
@@ -361,7 +483,7 @@ function App() {
 
       {trailer && <ModalTrailer contenido={trailer} onCerrar={() => setTrailer(null)} />}
 
-      {reproductor && suscripcion && (
+      {reproductor && puedeVer(reproductor) && (
         <Reproductor
           key={episodioActual
             ? `${reproductor.id}-${episodioActual.temporada}-${episodioActual.episodio.numero}`

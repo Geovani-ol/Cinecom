@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import type { Contenido } from '../data/peliculas'
+import { useEffect, useState } from 'react'
+import type { Contenido, DetalleContenido } from '../types'
+import { api } from '../api'
 import { Icono } from './Icono'
 import { idiomaTipo, unirClases } from '../utils'
 
@@ -7,9 +8,10 @@ type Pestana = 'sinopsis' | 'reparto' | 'similares'
 
 type Props = {
   contenido: Contenido
-  similares: Contenido[]
   favorito: boolean
+  // true si el usuario puede reproducir el título (membresía VIP o compra individual)
   suscrito: boolean
+  comprado: boolean
   onCerrar: () => void
   onFavorito: (contenido: Contenido) => void
   onTrailer: (contenido: Contenido) => void
@@ -20,9 +22,9 @@ type Props = {
 
 export function ModalDetalle({
   contenido,
-  similares,
   favorito,
   suscrito,
+  comprado,
   onCerrar,
   onFavorito,
   onTrailer,
@@ -31,6 +33,21 @@ export function ModalDetalle({
   onSeleccionar,
 }: Props) {
   const [pestana, setPestana] = useState<Pestana>('sinopsis')
+  // Reparto y títulos similares se piden a GET /api/contenidos/:id al abrir la ficha.
+  const [detalle, setDetalle] = useState<DetalleContenido | null>(null)
+
+  useEffect(() => {
+    let vigente = true
+    api.detalle(contenido.id)
+      .then((datos) => vigente && setDetalle(datos))
+      .catch(() => vigente && setDetalle(null))
+    return () => {
+      vigente = false
+    }
+  }, [contenido.id])
+
+  const reparto = detalle?.reparto ?? []
+  const similares = detalle?.similares ?? []
 
   const tipo = idiomaTipo(contenido)
   const esSerie = contenido.tipo === 'serie'
@@ -89,7 +106,7 @@ export function ModalDetalle({
               </button>
               <button type="button" className="boton boton--vip" onClick={() => onVerContenido(contenido)}>
                 {suscrito ? <Icono nombre="play" size={16} relleno /> : <Icono nombre="candado" size={16} />}
-                {esSerie ? 'Ver serie' : (suscrito ? 'Ver película' : 'Ver con VIP')}
+                {esSerie ? 'Ver serie' : (suscrito ? 'Ver película' : 'Desbloquear')}
               </button>
               <button
                 type="button"
@@ -167,7 +184,7 @@ export function ModalDetalle({
               <div className="detalle__seccion">
                 <h3 className="detalle__subtitulo">Reparto principal</h3>
                 <div className="reparto-grid">
-                  {contenido.reparto.map((actor) => (
+                  {reparto.map((actor) => (
                     <div className="actor" key={actor.nombre}>
                       <img className="actor__foto" src={actor.foto} alt={`Fotografía de ${actor.nombre}`} loading="lazy" />
                       <div>
@@ -258,19 +275,20 @@ export function ModalDetalle({
 
             <div className="panel-vip">
               <div className="panel-vip__icono"><Icono nombre="corona" size={20} /></div>
-              <h3>{suscrito ? 'Tu plan VIP está activo' : 'Incluido con Cinecom VIP'}</h3>
+              <h3>{comprado ? 'Ya compraste este título' : (suscrito ? 'Tu plan VIP está activo' : 'Incluido con Cinecom VIP')}</h3>
               <p>
                 {suscrito
                   ? (esSerie
                     ? 'Elige la temporada y el episodio que quieres ver.'
                     : 'Puedes reproducir esta película completa en calidad 4K sin anuncios.')
                   : (esSerie
-                    ? 'Explora las temporadas y episodios. Activa VIP para reproducirlos.'
+                    ? 'Explora las temporadas y episodios. Activa VIP o compra la serie para reproducirlos.'
                     : 'Reproduce películas completas, sin anuncios y en la mejor calidad.')}
               </p>
               {!suscrito && (
                 <div className="panel-vip__precio">
                   <strong>$9.99</strong> <span>USD / mes</span>
+                  <span> · o cómpralo por <b>${contenido.precio.toFixed(2)} USD</b></span>
                 </div>
               )}
               <button type="button" className="boton boton--primario boton--bloque" onClick={() => onVerContenido(contenido)}>
@@ -281,9 +299,9 @@ export function ModalDetalle({
                 />
                 {suscrito
                   ? (esSerie ? 'Ver temporadas y episodios' : 'Reproducir ahora')
-                  : (esSerie ? 'Ver temporadas y episodios' : 'Activar VIP y ver')}
+                  : (esSerie ? 'Ver temporadas y episodios' : 'Comprar o activar VIP')}
               </button>
-              <span className="panel-vip__nota">Suscripción simulada para esta demostración.</span>
+              <span className="panel-vip__nota">Compra simulada para esta demostración.</span>
             </div>
 
             <p className="detalle__nota">

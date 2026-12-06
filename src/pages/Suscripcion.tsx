@@ -1,54 +1,47 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Contenido } from '../data/peliculas'
-import type { Plan, Suscripcion } from '../types'
+import type { Contenido, DatosTarjeta, OpcionCompra, Suscripcion, Usuario } from '../types'
+import { api } from '../api'
 import { Icono } from '../components/Icono'
 import { formatearTarjeta, formatearVencimiento, unirClases } from '../utils'
 
 type Props = {
+  usuario: Usuario | null
   suscripcion: Suscripcion | null
   contenidoPendiente: Contenido | null
-  onSuscribir: (plan: Plan) => void
+  pendienteComprado: boolean
+  onComprar: (opcion: OpcionCompra, tarjeta: DatosTarjeta) => Promise<string | null>
   onCancelar: () => void
   onVerPendiente: () => void
   onAbrirCatalogo: () => void
+  onIniciarSesion: () => void
 }
 
-type PlanConBeneficios = Plan & {
+type OpcionVisible = {
+  id: string
+  nombre: string
+  precio: number
+  periodo: string
   descripcion: string
   beneficios: string[]
   popular?: boolean
   ahorro?: string
 }
 
-const PLANES: PlanConBeneficios[] = [
-  {
-    id: 'estreno',
-    nombre: 'Pase de estreno',
-    precio: 3.99,
-    periodo: '48 horas',
-    descripcion: 'Una película, una noche.',
-    beneficios: ['1 película a elección', 'Calidad 4K HDR', 'Audio Dolby Atmos', '2 dispositivos'],
-  },
-  {
-    id: 'mensual',
-    nombre: 'Cinecom VIP Mensual',
-    precio: 9.99,
-    periodo: 'cada mes',
-    descripcion: 'Todo el catálogo, sin límites.',
+// Textos de presentación de cada plan. Precio, nombre y periodo vienen de la tabla "planes".
+const EXTRAS: Record<string, Pick<OpcionVisible, 'beneficios' | 'popular' | 'ahorro'>> = {
+  mensual: {
     beneficios: ['Catálogo completo', 'Series y películas', 'Sin anuncios', '2 pantallas a la vez', 'Cancela cuando quieras'],
     popular: true,
   },
-  {
-    id: 'anual',
-    nombre: 'Cinecom VIP Anual',
-    precio: 89.99,
-    periodo: 'cada año',
-    descripcion: 'Un año entero de historias.',
+  anual: {
     beneficios: ['Todo lo del plan mensual', '4 pantallas a la vez', 'Descargas sin conexión', 'Acceso anticipado a estrenos'],
     ahorro: '2 meses gratis',
   },
-]
+}
+
+const fechaLarga = (valor: string) =>
+  new Date(valor).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
 
 const PREGUNTAS = [
   {
@@ -57,23 +50,31 @@ const PREGUNTAS = [
   },
   {
     pregunta: '¿Puedo cancelar cuando quiera?',
-    respuesta: 'Sí. Desde esta misma página puedes cancelar el plan con el botón “Cancelar suscripción”. La sesión guardará el estado en tu navegador.',
+    respuesta: 'Sí. Desde esta misma página o desde “Mi cuenta” puedes cancelar el plan con el botón “Cancelar suscripción”.',
   },
   {
-    pregunta: '¿Qué pasa si recargo la página?',
-    respuesta: 'Tu plan VIP y tus favoritos se guardan en LocalStorage, así que se mantienen mientras uses el mismo navegador.',
+    pregunta: '¿Dónde se guardan mis compras?',
+    respuesta: 'En tu cuenta, dentro de la base de datos PostgreSQL de Cinecom. Puedes consultar el historial completo en “Mi cuenta”. Solo se guardan los últimos 4 dígitos de la tarjeta.',
+  },
+  {
+    pregunta: '¿Puedo comprar solo una película o serie?',
+    respuesta: 'Sí. Al elegir un título bloqueado aparece la opción de compra individual, que te da acceso permanente solo a ese título.',
   },
 ]
 
 export function Suscripcion({
+  usuario,
   suscripcion,
   contenidoPendiente,
-  onSuscribir,
+  pendienteComprado,
+  onComprar,
   onCancelar,
   onVerPendiente,
   onAbrirCatalogo,
+  onIniciarSesion,
 }: Props) {
-  const [planId, setPlanId] = useState('mensual')
+  const [planes, setPlanes] = useState<OpcionVisible[]>([])
+  const [planId, setPlanId] = useState(contenidoPendiente ? 'individual' : 'mensual')
   const [nombre, setNombre] = useState('')
   const [tarjeta, setTarjeta] = useState('')
   const [vencimiento, setVencimiento] = useState('')
@@ -81,8 +82,32 @@ export function Suscripcion({
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [procesando, setProcesando] = useState(false)
   const [exito, setExito] = useState(false)
+  const [errorPago, setErrorPago] = useState('')
 
-  const plan = PLANES.find((item) => item.id === planId) ?? PLANES[1]
+  useEffect(() => {
+    api.planes()
+      .then((datos) => setPlanes(datos.map((item) => ({
+        ...item,
+        beneficios: EXTRAS[item.id]?.beneficios ?? [],
+        popular: EXTRAS[item.id]?.popular,
+        ahorro: EXTRAS[item.id]?.ahorro,
+      }))))
+      .catch(() => setPlanes([]))
+  }, [])
+
+  // Si el usuario llegó desde un título bloqueado, se ofrece también comprarlo por separado.
+  const individual: OpcionVisible | null = contenidoPendiente && !pendienteComprado
+    ? {
+      id: 'individual',
+      nombre: contenidoPendiente.titulo,
+      precio: contenidoPendiente.precio,
+      periodo: 'permanente',
+      descripcion: `Compra individual de esta ${contenidoPendiente.tipo === 'serie' ? 'serie' : 'película'}.`,
+      beneficios: ['Solo este título', 'Sin fecha de vencimiento', 'Calidad 4K HDR', 'Queda en tu historial'],
+    }
+    : null
+  const opciones = individual ? [individual, ...planes] : planes
+  const plan = opciones.find((item) => item.id === planId) ?? opciones.find((item) => item.id === 'mensual') ?? opciones[0]
 
   const validar = () => {
     const nuevosErrores: Record<string, string> = {}
@@ -94,15 +119,23 @@ export function Suscripcion({
     return Object.keys(nuevosErrores).length === 0
   }
 
-  const pagar = (event: FormEvent<HTMLFormElement>) => {
+  const pagar = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (procesando || !validar()) return
+    if (!usuario) {
+      onIniciarSesion()
+      return
+    }
+    if (procesando || !plan || !validar()) return
     setProcesando(true)
-    window.setTimeout(() => {
-      onSuscribir(plan)
-      setProcesando(false)
-      setExito(true)
-    }, 1500)
+    setErrorPago('')
+    const opcion: OpcionCompra = plan.id === 'individual' && contenidoPendiente
+      ? { tipo: 'individual', contenido: contenidoPendiente }
+      : { tipo: 'membresia', plan }
+    // El servidor vuelve a validar la tarjeta y registra la compra en PostgreSQL.
+    const error = await onComprar(opcion, { nombre, numero: tarjeta, vencimiento, cvv })
+    setProcesando(false)
+    if (error) setErrorPago(error)
+    else setExito(true)
   }
 
   const cancelar = () => {
@@ -132,7 +165,7 @@ export function Suscripcion({
             <span className="badge-tech">Sin anuncios</span>
             <span className="badge-tech">Multiplataforma</span>
           </div>
-          {contenidoPendiente && !suscripcion && (
+          {contenidoPendiente && !suscripcion && !pendienteComprado && (
             <div className="vip-hero__pendiente">
               <Icono nombre="play" size={15} relleno />
               Estás a un paso de ver <strong>{contenidoPendiente.titulo}</strong>
@@ -141,7 +174,30 @@ export function Suscripcion({
         </div>
       </header>
 
-      {suscripcion ? (
+      {pendienteComprado && contenidoPendiente && !suscripcion ? (
+        <section className="vip-activa">
+          <div className="vip-activa__icono"><Icono nombre="check" size={28} /></div>
+          <div className="vip-activa__texto">
+            <span className="seccion__eyebrow">Compra individual</span>
+            <h2>{exito ? '¡Compra realizada!' : 'Ya tienes este título'}</h2>
+            <p>
+              Tienes acceso permanente a <strong>{contenidoPendiente.titulo}</strong>. La compra quedó registrada en tu historial.
+            </p>
+            <p className="vip-activa__nota">
+              Esta compra es una simulación académica. No se realizó ningún cargo real.
+            </p>
+          </div>
+          <div className="vip-activa__acciones">
+            <button type="button" className="boton boton--primario" onClick={onVerPendiente}>
+              <Icono nombre={contenidoPendiente.tipo === 'serie' ? 'filme' : 'play'} size={17} relleno={contenidoPendiente.tipo !== 'serie'} />
+              {contenidoPendiente.tipo === 'serie' ? 'Ver temporadas y episodios' : `Ver ${contenidoPendiente.titulo}`}
+            </button>
+            <button type="button" className="boton boton--cristal" onClick={onAbrirCatalogo}>
+              <Icono nombre="filme" size={16} /> Explorar catálogo
+            </button>
+          </div>
+        </section>
+      ) : suscripcion ? (
         <section className="vip-activa">
           <div className="vip-activa__icono"><Icono nombre="corona" size={28} /></div>
           <div className="vip-activa__texto">
@@ -149,7 +205,7 @@ export function Suscripcion({
             <h2>{exito ? '¡Bienvenido a Cinecom VIP!' : 'Tu plan VIP está activo'}</h2>
             <p>
               Plan <strong>{suscripcion.plan}</strong> · ${suscripcion.precio.toFixed(2)} USD {suscripcion.periodo}.
-              Activado el {suscripcion.fecha}.
+              Activado el {fechaLarga(suscripcion.inicio)} · vigente hasta el {fechaLarga(suscripcion.fin)}.
             </p>
             <p className="vip-activa__nota">
               Esta suscripción es una simulación académica. No se realizó ningún cargo real.
@@ -185,7 +241,7 @@ export function Suscripcion({
             </div>
 
             <div className="planes">
-              {PLANES.map((item) => (
+              {opciones.map((item) => (
                 <label
                   key={item.id}
                   className={unirClases(
@@ -235,6 +291,13 @@ export function Suscripcion({
               <p className="pago__aviso">
                 <Icono nombre="info" size={15} /> Demo académica: usa cualquier tarjeta de prueba. No se realizará ningún cobro.
               </p>
+
+              {!usuario && (
+                <p className="pago__aviso pago__aviso--sesion">
+                  <Icono nombre="info" size={15} /> Para comprar necesitas una cuenta.
+                  <button type="button" className="boton-texto" onClick={onIniciarSesion}>Inicia sesión o regístrate</button>
+                </p>
+              )}
 
               <form onSubmit={pagar} noValidate>
                 <div className="campo">
@@ -305,9 +368,10 @@ export function Suscripcion({
                   {procesando ? (
                     <><span className="spinner" /> Procesando pago...</>
                   ) : (
-                    <><Icono nombre="candado" size={17} /> Pagar ${plan.precio.toFixed(2)} USD</>
+                    <><Icono nombre="candado" size={17} /> Pagar ${(plan?.precio ?? 0).toFixed(2)} USD</>
                   )}
                 </button>
+                {errorPago && <p className="campo__error pago__error" role="alert">{errorPago}</p>}
                 <p className="pago__terminos">
                   Al continuar aceptas los términos de la demostración. Este proyecto no está afiliado a las plataformas reales.
                 </p>
@@ -317,18 +381,18 @@ export function Suscripcion({
 
             <aside className="resumen">
               <span className="seccion__eyebrow">Resumen</span>
-              <h3>{plan.nombre}</h3>
-              <p className="resumen__periodo">Acceso {plan.periodo}</p>
+              <h3>{plan?.nombre ?? 'Cargando planes…'}</h3>
+              <p className="resumen__periodo">Acceso {plan?.periodo}</p>
               <div className="resumen__filas">
-                <span>Subtotal <b>${plan.precio.toFixed(2)}</b></span>
+                <span>Subtotal <b>${(plan?.precio ?? 0).toFixed(2)}</b></span>
                 <span>IVA incluido <b>$0.00</b></span>
               </div>
               <div className="resumen__total">
                 <span>Total hoy</span>
-                <strong>${plan.precio.toFixed(2)} <small>USD</small></strong>
+                <strong>${(plan?.precio ?? 0).toFixed(2)} <small>USD</small></strong>
               </div>
               <ul className="resumen__beneficios">
-                {plan.beneficios.slice(0, 4).map((beneficio) => (
+                {(plan?.beneficios ?? []).slice(0, 4).map((beneficio) => (
                   <li key={beneficio}><Icono nombre="check" size={14} /> {beneficio}</li>
                 ))}
               </ul>
