@@ -66,6 +66,15 @@ Vite reenvía todas las peticiones `/api/*` al servidor Express (ver `vite.confi
 
 Los materiales de entrega (diagrama, script SQL e instrucciones) están en `entrega/`.
 
+### Publicación en Vercel (opcional)
+
+El frontend y la API se publican juntos: `api/index.js` expone la app de Express como función de Vercel y `vercel.json` redirige `/api/*` hacia ella.
+
+1. En Vercel: **Storage → Create Database → Neon** y conéctala al proyecto (crea la variable `DATABASE_URL`).
+2. En **Settings → Environment Variables** agrega `JWT_SECRET` con una cadena larga y aleatoria.
+3. Carga las tablas en Neon desde tu computadora: pon la `DATABASE_URL` de Neon en `server/.env` y corre `pnpm db:setup`. Después quítala para volver a usar tu base local.
+4. Haz `git push` (o **Redeploy** en Vercel).
+
 ## Funcionalidades
 
 - **Catálogo de 24 títulos** (18 películas y 6 series) construido a partir de un arreglo de objetos tipado.

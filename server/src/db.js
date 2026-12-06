@@ -1,14 +1,29 @@
 import pg from 'pg'
 
-// pg lee automáticamente PGHOST, PGPORT, PGUSER, PGPASSWORD y PGDATABASE del entorno.
-// Los valores por defecto permiten arrancar con una instalación local estándar.
+// Dos formas de configurar la conexión:
+//  - En la nube (Vercel + Neon): una sola variable DATABASE_URL (o POSTGRES_URL),
+//    por ejemplo postgres://usuario:clave@host/neondb?sslmode=require
+//  - En local: PGHOST, PGPORT, PGUSER, PGPASSWORD y PGDATABASE.
+export function configuracionConexion() {
+  const url = process.env.DATABASE_URL ?? process.env.POSTGRES_URL
+  if (url) {
+    // Los servicios en la nube exigen conexión cifrada (SSL).
+    const esLocal = /@(localhost|127\.0\.0\.1)[:/]/.test(url)
+    return { connectionString: url, ssl: esLocal ? false : { rejectUnauthorized: true } }
+  }
+  return {
+    host: process.env.PGHOST ?? 'localhost',
+    port: Number(process.env.PGPORT ?? 5432),
+    user: process.env.PGUSER ?? 'postgres',
+    password: process.env.PGPASSWORD ?? 'postgres',
+    database: process.env.PGDATABASE ?? 'cinecom',
+  }
+}
+
 export const pool = new pg.Pool({
-  host: process.env.PGHOST ?? 'localhost',
-  port: Number(process.env.PGPORT ?? 5432),
-  user: process.env.PGUSER ?? 'postgres',
-  password: process.env.PGPASSWORD ?? 'postgres',
-  database: process.env.PGDATABASE ?? 'cinecom',
-  max: Number(process.env.PG_POOL_MAX ?? 10),
+  ...configuracionConexion(),
+  // En Vercel cada función vive poco tiempo: bastan pocas conexiones.
+  max: Number(process.env.PG_POOL_MAX ?? (process.env.VERCEL ? 3 : 10)),
 })
 
 // Todas las consultas usan parámetros ($1, $2, ...) para evitar inyección SQL.
